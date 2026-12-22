@@ -6,6 +6,8 @@ import { COVERAGE_DISCLAIMER } from "../disclaimer.js";
 import { OAUTH_TOOL_META } from "../tool-metadata.js";
 import { toolError } from "../tool-error.js";
 import {
+  coverageSchema,
+  standardFor,
   disclaimerShape,
   failureReasonSchema,
   severityCountsSchema,
@@ -169,6 +171,7 @@ const siteSchema = z.object({
 });
 
 const runSchema = z.object({
+  coverage: coverageSchema,
   id: z.string(),
   status: z.string(),
   siteId: z.string().nullish(),
@@ -191,6 +194,7 @@ const runViolationSchema = z.object({
 });
 
 const journeyRunSchema = z.object({
+  coverage: coverageSchema,
   id: z.string(),
   journeyId: z.string(),
   siteId: z.string(),
@@ -277,6 +281,7 @@ const fixSchema = z.object({
 });
 
 const fixVerificationSchema = z.object({
+  coverage: coverageSchema,
   id: z.string().uuid(),
   remediationItemId: z.string().uuid(),
   siteId: z.string().uuid(),
@@ -297,6 +302,7 @@ const fixVerificationSchema = z.object({
 });
 
 const fixVerificationAcceptedSchema = z.object({
+  coverage: coverageSchema,
   id: z.string().uuid(),
   status: z.string(),
 });
@@ -401,7 +407,7 @@ export function registerProTools(server: McpServer): void {
           body: JSON.stringify(maxPages ? { siteId: site.id, maxPages } : { siteId: site.id }),
         });
         const run = { ...accepted, siteId: site.id };
-        const response = withDisclaimer({ run });
+        const response = withDisclaimer({ run }, standardFor(run));
         return {
           content: [{ type: "text" as const, text: summarizeScanLike(run, `Full-site run for ${siteHost}`, "Still in progress — call get_run to poll.") }],
           structuredContent: response as unknown as Record<string, unknown>,
@@ -428,7 +434,7 @@ export function registerProTools(server: McpServer): void {
       try {
         const bearer = resolveBearer(extra);
         const run = await apiJson<V1ScanRunResponse>(bearer, `/api/v1/scan-runs/${runId}`);
-        const response = withDisclaimer({ run });
+        const response = withDisclaimer({ run }, standardFor(run));
         return {
           content: [{ type: "text" as const, text: summarizeScanLike(run, "Full-site run", "Still in progress — call get_run to poll.") }],
           structuredContent: response as unknown as Record<string, unknown>,
@@ -534,7 +540,7 @@ export function registerProTools(server: McpServer): void {
         const run = await apiJson<V1JourneyRunResponse>(bearer, `/api/v1/journeys/${journey.id}/runs`, { method: "POST" });
         return {
           content: [{ type: "text" as const, text: summarizeJourneyRun(run) }],
-          structuredContent: withDisclaimer({ run }) as unknown as Record<string, unknown>,
+          structuredContent: withDisclaimer({ run }, standardFor(run)) as unknown as Record<string, unknown>,
         };
       } catch (err) {
         return toolError(err);
@@ -559,7 +565,7 @@ export function registerProTools(server: McpServer): void {
         const run = await apiJson<V1JourneyRunResponse>(bearer, `/api/v1/journey-runs/${runId}`);
         return {
           content: [{ type: "text" as const, text: summarizeJourneyRun(run) }],
-          structuredContent: withDisclaimer({ run }) as unknown as Record<string, unknown>,
+          structuredContent: withDisclaimer({ run }, standardFor(run)) as unknown as Record<string, unknown>,
         };
       } catch (err) {
         return toolError(err);
@@ -651,11 +657,11 @@ export function registerProTools(server: McpServer): void {
           `/api/v1/remediation-items/${remediationItemId}/verifications`,
           { method: "POST" },
         );
-        const response = withDisclaimer({ verification, pollWith: "get_fix_verification" as const });
+        const response = withDisclaimer({ verification, pollWith: "get_fix_verification" as const }, standardFor(verification));
         return {
           content: [{ type: "text" as const, text:
             `Targeted verification ${verification.id} queued. Call get_fix_verification to poll. ` +
-            `This is not a whole-site result.\n\n${COVERAGE_DISCLAIMER}` }],
+            `Targeted check only. This is not a whole-site result. ${response.standard}.\n\n${COVERAGE_DISCLAIMER}` }],
           structuredContent: response as unknown as Record<string, unknown>,
         };
       } catch (err) {
@@ -684,8 +690,8 @@ export function registerProTools(server: McpServer): void {
         );
         const summary = summarizeFixVerification(verification);
         return {
-          content: [{ type: "text" as const, text: `${summary}\n\n${COVERAGE_DISCLAIMER}` }],
-          structuredContent: withDisclaimer({ verification }) as unknown as Record<string, unknown>,
+          content: [{ type: "text" as const, text: `${summary}\n${standardFor(verification)}\n\n${COVERAGE_DISCLAIMER}` }],
+          structuredContent: withDisclaimer({ verification }, standardFor(verification)) as unknown as Record<string, unknown>,
         };
       } catch (err) {
         return toolError(err);
@@ -705,7 +711,7 @@ function summarizeJourneyRun(run: V1JourneyRunResponse): string {
   } else if (run.status !== "COMPLETED" && run.status !== "DONE" && run.status !== "FAILED") {
     parts.push("Still in progress — call get_journey_run to poll.");
   }
-  parts.push(COVERAGE_DISCLAIMER);
+  parts.push(standardFor(run), COVERAGE_DISCLAIMER);
   return parts.join(" ");
 }
 

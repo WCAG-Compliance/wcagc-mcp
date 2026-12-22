@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { COVERAGE_DISCLAIMER, NO_SCORE_INSTRUCTION, STANDARD_WCAG21_AA } from "../disclaimer.js";
+import { COVERAGE_DISCLAIMER, NO_SCORE_INSTRUCTION } from "../disclaimer.js";
 
 export interface SeverityCounts {
   critical: number;
@@ -44,7 +44,22 @@ export const disclaimerShape = {
  * carry an id and a status and nothing else — reading them off a just-queued scan is what used
  * to print "undefined" into the summary.
  */
+export const coverageSchema = z.object({
+  standard: z.string(),
+  catalogRevision: z.string(),
+  profile: z.string(),
+  tags: z.array(z.string()),
+}).nullish();
+
+export type Coverage = z.infer<typeof coverageSchema>;
+
+export function standardFor(value: unknown): string {
+  const { coverage } = value as { coverage?: Coverage };
+  return coverage?.standard ?? "WCAG (version not recorded)";
+}
+
 export interface ScanLike {
+  coverage?: Coverage;
   id: string;
   status: string;
   counts?: SeverityCounts | null;
@@ -58,7 +73,7 @@ export interface ScanLike {
  * it reaches the assistant. Free-tier `/api/v1/mcp/**` responses already carry it from the API;
  * this wrapper keeps both paths structurally identical for the calling tool.
  */
-export function withDisclaimer<T>(payload: T, standard: string = STANDARD_WCAG21_AA) {
+export function withDisclaimer<T>(payload: T, standard: string = "WCAG (multiple or unknown editions)") {
   return {
     ...payload,
     coverageDisclaimer: COVERAGE_DISCLAIMER,
@@ -69,7 +84,7 @@ export function withDisclaimer<T>(payload: T, standard: string = STANDARD_WCAG21
 
 const TERMINAL_OK = new Set(["DONE", "COMPLETED", "PARTIAL"]);
 
-export function summarizeScanLike(scan: ScanLike, label: string, pollHint: string): string {
+export function summarizeScanLike(scan: ScanLike, label: string, pollHint: string, standard = standardFor(scan)): string {
   const parts = [`${label} ${scan.id} — status ${scan.status}.`];
   const c = scan.counts;
   if (TERMINAL_OK.has(scan.status) && c) {
@@ -84,6 +99,6 @@ export function summarizeScanLike(scan: ScanLike, label: string, pollHint: strin
   } else {
     parts.push(pollHint);
   }
-  parts.push(`Standard: ${STANDARD_WCAG21_AA}.`, COVERAGE_DISCLAIMER);
+  parts.push(`Standard: ${standard}.`, COVERAGE_DISCLAIMER);
   return parts.join(" ");
 }

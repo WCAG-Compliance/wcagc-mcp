@@ -22,7 +22,8 @@ test("scan_url — happy path carries the coverage disclaimer in both text and s
     assert.ok(content[0].text.includes("Automated testing finds only a portion"));
     const structured = result.structuredContent as { coverageDisclaimer: string; standard: string; scan: { id: string } };
     assert.ok(structured.coverageDisclaimer.includes("Automated testing finds only a portion"));
-    assert.equal(structured.standard, "WCAG 2.1 AA");
+    assert.equal(structured.standard, "WCAG 2.2 AA");
+    assert.match(content[0].text, /WCAG 2\.2 AA/);
     assert.ok(structured.scan.id);
   } finally {
     await client.close();
@@ -112,6 +113,9 @@ test("check_pdf — happy path fetches the URL and carries PDF/UA-1 + disclaimer
     assert.equal(structured.standard, "PDF/UA-1");
     assert.ok(structured.coverageDisclaimer.includes("Automated testing finds only a portion"));
     assert.ok(structured.pdfCheck.id);
+    const ua2 = await client.callTool({ name: "check_pdf", arguments: { url: pdfUrl, profile: "PDF_UA_2" } });
+    assert.equal(ua2.structuredContent?.standard, "PDF/UA-2");
+    assert.match((ua2.content as { text: string }[])[0].text, /PDF\/UA-2/);
   } finally {
     await client.close();
   }

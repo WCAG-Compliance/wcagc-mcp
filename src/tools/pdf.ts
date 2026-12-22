@@ -25,14 +25,14 @@ function summarizeText(response: McpPdfCheckResponse): string {
   if (pdfCheck.status === "DONE" && pdfCheck.summary) {
     parts.push(
       `${pdfCheck.summary.failedCheckCount ?? 0} failed check(s) across ` +
-        `${pdfCheck.summary.failedRuleCount ?? 0} rule(s). Standard: ${response.standard}.`,
+        `${pdfCheck.summary.failedRuleCount ?? 0} rule(s).`,
     );
   } else if (pdfCheck.failureReason) {
     parts.push(`The check did not complete: ${pdfCheck.failureReason.code}.`);
   } else {
     parts.push("Still in progress — call get_pdf_check with this id to poll.");
   }
-  parts.push(response.coverageDisclaimer);
+  parts.push(response.standard, response.coverageDisclaimer);
   return parts.join(" ");
 }
 
@@ -56,19 +56,20 @@ export function registerPdfTools(server: McpServer): void {
   server.registerTool(
     "check_pdf",
     {
-      title: "Check a PDF for PDF/UA-1 conformance",
+      title: "Check a PDF against PDF/UA-1 or PDF/UA-2",
       description:
-        "Downloads a public PDF URL and runs a machine-verifiable veraPDF PDF/UA-1 check " +
+        "Downloads a public PDF URL and runs a machine-verifiable veraPDF PDF/UA check " +
         "(document structure, tags, reading order — not a full WCAG audit). Free tier, " +
         "counted against the caller's daily quota. Queues the check and returns immediately " +
         "with an id; call get_pdf_check to poll.",
       inputSchema: {
+        profile: z.enum(["PDF_UA_1", "PDF_UA_2"]).optional().describe("Default PDF_UA_1 for PDF 1.7. Select PDF_UA_2 for PDF 2.0."),
         url: z.string().url().max(2048).describe("A public URL serving a PDF file."),
       },
       outputSchema: pdfCheckOutputShape,
       _meta: OAUTH_TOOL_META,
       annotations: {
-        title: "Check a PDF for PDF/UA-1 conformance",
+        title: "Check a PDF against PDF/UA-1 or PDF/UA-2",
         // Downloads the URL and spends a daily quota slot; adds a check record, removes nothing.
         readOnlyHint: false,
         destructiveHint: false,
@@ -77,11 +78,12 @@ export function registerPdfTools(server: McpServer): void {
         openWorldHint: true,
       },
     },
-    async ({ url }, extra) => {
+    async ({ url, profile }, extra) => {
       try {
         const bearer = resolveBearer(extra);
         const bytes = await fetchPdf(url);
         const form = new FormData();
+        if (profile) form.append("profile", profile);
         form.append("file", new Blob([new Uint8Array(bytes)], { type: "application/pdf" }), "document.pdf");
         const response = await apiJson<McpPdfCheckResponse>(bearer, "/api/v1/mcp/pdf-check", {
           method: "POST",

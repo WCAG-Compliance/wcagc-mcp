@@ -5,6 +5,8 @@ import { resolveBearer } from "../bearer.js";
 import { OAUTH_TOOL_META } from "../tool-metadata.js";
 import { toolError } from "../tool-error.js";
 import {
+  coverageSchema,
+  standardFor,
   disclaimerShape,
   failureReasonSchema,
   severityCountsSchema,
@@ -26,6 +28,7 @@ interface McpScanResponse {
     host: string;
     requestedUrl: string;
     status: string;
+    coverage?: import("./common.js").Coverage;
     counts: SeverityCounts;
     totalViolations: number;
     topViolations: PublicViolation[];
@@ -43,12 +46,14 @@ interface McpScanResponse {
  * requestedUrl off it yields undefined.
  */
 interface V1ScanAcceptedResponse {
+  coverage?: import("./common.js").Coverage;
   id: string;
   status: string;
 }
 
 /** What `GET /api/v1/scans/{id}` returns once the scan exists. */
 interface V1ScanResponse {
+  coverage?: import("./common.js").Coverage;
   id: string;
   siteId: string;
   status: string;
@@ -82,6 +87,7 @@ const violationSchema = z.object({
 
 /** One schema for both paths a scan can come back through — see common.ts on why it is loose. */
 const scanSchema = z.object({
+  coverage: coverageSchema,
   id: z.string(),
   status: z.string().describe("QUEUED, RUNNING, DONE, PARTIAL or FAILED."),
   requestedUrl: z.string().nullish(),
@@ -177,7 +183,7 @@ export function registerScanTools(server: McpServer): void {
             scan,
             recordedAgainstSite: true,
             pollWith: "get_scan" as const,
-          });
+          }, standardFor(scan));
           return {
             content: [{
               type: "text" as const,
@@ -204,7 +210,7 @@ export function registerScanTools(server: McpServer): void {
             content: [{
               type: "text" as const,
               text: summarizeScanLike(free.scan, `Scan for ${free.scan.host}`,
-                "Still in progress — call get_scan to poll.") + fallbackNote(reason),
+                "Still in progress — call get_scan to poll.", free.standard) + fallbackNote(reason),
             }],
             structuredContent: response as unknown as Record<string, unknown>,
           };
@@ -240,18 +246,18 @@ export function registerScanTools(server: McpServer): void {
     async ({ scanId }, extra) => {
       try {
         const bearer = resolveBearer(extra);
-        const { scan, recordedAgainstSite } = await readScan(bearer, scanId);
+        const { scan, recordedAgainstSite, standard } = await readScan(bearer, scanId);
         const target = scan.requestedUrl ?? scan.host;
         const response = withDisclaimer({
           scan,
           recordedAgainstSite,
           pollWith: "get_scan" as const,
-        });
+        }, standard);
         return {
           content: [{
             type: "text" as const,
             text: summarizeScanLike(scan, target ? `Scan for ${target}` : "Scan",
-              "Still in progress — call get_scan again to poll."),
+              "Still in progress — call get_scan again to poll.", standard),
           }],
           structuredContent: response as unknown as Record<string, unknown>,
         };
@@ -299,7 +305,7 @@ export function registerScanTools(server: McpServer): void {
   );
 }
 
-type ReadScan = { scan: z.infer<typeof scanSchema>; recordedAgainstSite: boolean };
+type ReadScan = { scan: z.infer<typeof scanSchema>; recordedAgainstSite: boolean; standard: string };
 
 /**
  * scan_url routes a URL to whichever path the account can use, so polling has to route the id
@@ -311,11 +317,11 @@ type ReadScan = { scan: z.infer<typeof scanSchema>; recordedAgainstSite: boolean
 async function readScan(bearer: string, scanId: string): Promise<ReadScan> {
   try {
     const free = await apiJson<McpScanResponse>(bearer, `/api/v1/mcp/scans/${scanId}`);
-    return { scan: free.scan, recordedAgainstSite: false };
+    return { scan: free.scan, recordedAgainstSite: false, standard: free.standard };
   } catch (err) {
     if (!(err instanceof McpApiError) || err.code !== "SCAN_NOT_FOUND") throw err;
     const scan = await apiJson<V1ScanResponse>(bearer, `/api/v1/scans/${scanId}`);
-    return { scan, recordedAgainstSite: true };
+    return { scan, recordedAgainstSite: true, standard: standardFor(scan) };
   }
 }
 

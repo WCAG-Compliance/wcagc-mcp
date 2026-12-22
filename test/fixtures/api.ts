@@ -69,6 +69,8 @@ function scanResponse(id: string) {
       id,
       host: "example.com",
       requestedUrl: "https://example.com",
+      coverage: { standard: "WCAG 2.2 AA", catalogRevision: "2026.12", profile: "ALL",
+        tags: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"] },
       status: "DONE",
       counts: { critical: 0, serious: 1, moderate: 2, minor: 0 },
       totalViolations: 3,
@@ -80,21 +82,21 @@ function scanResponse(id: string) {
       failureReason: null,
     },
     coverageDisclaimer: COVERAGE_DISCLAIMER,
-    standard: "WCAG 2.1 AA",
+    standard: "WCAG 2.2 AA",
   };
 }
 
-function pdfResponse(id: string) {
+function pdfResponse(id: string, profile = "PDF_UA_1") {
   return {
     pdfCheck: {
       id,
       status: "DONE",
-      profile: "PDF_UA_1",
+      profile,
       summary: { totalAssertions: 10, failedRuleCount: 1, failedCheckCount: 2, reportTruncated: false },
       failureReason: null,
     },
     coverageDisclaimer: COVERAGE_DISCLAIMER,
-    standard: "PDF/UA-1",
+    standard: profile === "PDF_UA_2" ? "PDF/UA-2" : "PDF/UA-1",
   };
 }
 
@@ -178,7 +180,7 @@ export function createFixtureApp(options: { jwks?: JsonWebKey[] } = {}): Express
       res.status(422).json(problem(422, "VALIDATION_FAILED", "file is required."));
       return;
     }
-    res.status(202).json(pdfResponse("pdf-1"));
+    res.status(202).json(pdfResponse("pdf-1", req.body.profile));
   });
 
   app.get("/api/v1/mcp/pdf-checks/:id", (req, res) => {

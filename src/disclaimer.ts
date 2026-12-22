@@ -25,6 +25,3 @@ export const NO_SCORE_INSTRUCTION =
   "describe the page as compliant or accessible. A passing check means one automated rule found " +
   "nothing on this page — most WCAG requirements cannot be checked automatically at all, so the " +
   "counts do not form a ratio and no number derived from them is meaningful.";
-
-export const STANDARD_WCAG21_AA = "WCAG 2.1 AA";
-export const STANDARD_PDF_UA1 = "PDF/UA-1";

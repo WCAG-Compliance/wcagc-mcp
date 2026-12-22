@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { spawn } from "node:child_process";
@@ -6,6 +7,8 @@ import path from "node:path";
 import readline from "node:readline";
 import { TOKENS } from "./fixtures/api.js";
 import { startHarness, type Harness } from "./helpers/harness.js";
+
+const serverVersion = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
 
 function rawHttpRequest(
   targetUrl: string,
@@ -213,11 +216,11 @@ test("Modern MCP 2026-07-28 handshake, discover probe, and schema validation", a
     assert.equal(modernClient.getProtocolEra(), "modern");
     assert.equal(modernClient.getNegotiatedProtocolVersion(), "2026-07-28");
     assert.equal(modernClient.getServerVersion()?.name, "wcagc");
-    assert.equal(modernClient.getServerVersion()?.version, "0.8.0");
+    assert.equal(modernClient.getServerVersion()?.version, serverVersion);
     const discover = modernClient.getDiscoverResult();
     assert.ok(discover);
     assert.ok(discover.supportedVersions?.includes("2026-07-28"));
-    assert.deepEqual(discover._meta?.["io.modelcontextprotocol/serverInfo"], { name: "wcagc", version: "0.8.0" });
+    assert.deepEqual(discover._meta?.["io.modelcontextprotocol/serverInfo"], { name: "wcagc", version: serverVersion });
 
     // 3. tools/list returns complete schemas
     const { tools } = await modernClient.listTools();
@@ -537,7 +540,7 @@ test("Host and Origin header protection and Fly health probe exemption", async (
   assert.equal(flyProbeRes.status, 200);
   const healthJson = JSON.parse(flyProbeRes.body) as any;
   assert.equal(healthJson.status, "ok");
-  assert.equal(healthJson.version, "0.8.0");
+  assert.equal(healthJson.version, serverVersion);
 });
 
 test("localhost protection preserves IPv6 loopback clients", async () => {

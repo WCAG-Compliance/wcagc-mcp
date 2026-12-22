@@ -61,7 +61,7 @@ ChatGPT availability depends on the ChatGPT plan and on whether the client permi
 | Tool | Plan | What it does |
 |---|---|---|
 | `scan_url` | all | Scan any public URL, or a registered site for full tracking (Pro+). |
-| `check_pdf` | all | Run a PDF/UA-1 structure check on a public PDF. |
+| `check_pdf` | all | Check a public PDF with PDF/UA-1 (default) or PDF/UA-2. |
 | `get_scan` · `get_findings` | all | Read a `scan_url` scan's status, severity counts, and findings — either kind, recorded or one-off. |
 | `list_sites` | Pro+ | List the account's registered sites. |
 | `scan_site` | Pro+ | Crawl and scan every reachable page of a registered site. |
